@@ -22,6 +22,78 @@ tar --totals -xzf ../Python-$CPYTHON_VERSION.tgz
 cd Python-$CPYTHON_VERSION
 patch -Np1 --binary < ../../../cpython-windows.patch
 
+# Copies the Tcl/Tk script libraries to ../tcl, using the layout expected by
+# CPython, for example ../tcl/tcl8.6 and ../tcl/tk8.6. Tcl 9 stores its scripts
+# in ZIP archives instead of directories, so extract those as well.
+function copy_tcltk {
+    local arch=$1
+    local tcl_library=""
+    if [[ -f PCbuild/$arch/TCL_LIBRARY.env ]]; then
+        tcl_library=$(tr -d '\357\273\277\r' < PCbuild/$arch/TCL_LIBRARY.env | sed 's#\\#/#g')
+    fi
+    local lib_dir=""
+    if [[ -n $tcl_library ]]; then
+        lib_dir=$(dirname "$tcl_library")
+    fi
+    if [[ -z $lib_dir || ! -d $lib_dir ]]; then
+        for d in ../externals/tcltk-*/$arch/lib; do
+            if [[ -d $d ]]; then
+                lib_dir=$d
+                break
+            fi
+        done
+    fi
+    if [[ -z $lib_dir || ! -d $lib_dir ]]; then
+        echo "Warning: Could not find Tcl/Tk libraries for $arch" >&2
+        return 0
+    fi
+
+    local tcl_dir=""
+    local tk_dir=""
+    if [[ -n $tcl_library ]]; then
+        tcl_dir=$(basename "$tcl_library")
+        tk_dir=${tcl_dir/tcl/tk}
+    fi
+    if [[ -z $tcl_dir ]]; then
+        for d in "$lib_dir"/tcl[0-9]*; do
+            if [[ -d $d ]]; then
+                tcl_dir=$(basename "$d")
+                tk_dir=${tcl_dir/tcl/tk}
+                break
+            fi
+        done
+    fi
+
+    rm -Rf ../tcl
+    mkdir -p ../tcl
+    find "$lib_dir" -mindepth 1 -maxdepth 1 -type d ! -name nmake -exec cp -r {} ../tcl/ \;
+
+    local tmp
+    tmp=$(mktemp -d)
+    for zip in "$lib_dir"/libtcl[0-9]*.zip; do
+        if [[ -f $zip ]]; then
+            unzip -q -o "$zip" -d "$tmp"
+        fi
+    done
+    if [[ -n $tcl_dir && -d $tmp/tcl_library ]]; then
+        mkdir -p "../tcl/$tcl_dir"
+        cp -r "$tmp/tcl_library/." "../tcl/$tcl_dir/"
+    fi
+    rm -Rf "$tmp"
+
+    tmp=$(mktemp -d)
+    for zip in "$lib_dir"/libtk[0-9]*.zip; do
+        if [[ -f $zip ]]; then
+            unzip -q -o "$zip" -d "$tmp"
+        fi
+    done
+    if [[ -n $tk_dir && -d $tmp/tk_library ]]; then
+        mkdir -p "../tcl/$tk_dir"
+        cp -r "$tmp/tk_library/." "../tcl/$tk_dir/"
+    fi
+    rm -Rf "$tmp"
+}
+
 case $PLATFORM in
     linux-armhf)
         # armhf builds are no longer guaranteed to succeed.
@@ -196,6 +268,7 @@ case $PLATFORM in
         cp arm64/python*.lib ../../libs/
         cp arm64/*.dll arm64/*.pyd ../../lib/
         cd ..
+        copy_tcltk arm64
         cp -r Lib/* ../lib/
         cp -r Include/* PC/pyconfig.h ../include/
         unzip -o ../lib/ensurepip/_bundled/pip* -d ../lib/
@@ -210,6 +283,7 @@ case $PLATFORM in
         cp win32/python*.lib ../../libs/
         cp win32/*.dll win32/*.pyd ../../lib/
         cd ..
+        copy_tcltk win32
         cp -r Lib/* ../lib/
         cp -r Include/* PC/pyconfig.h ../include/
         unzip -o ../lib/ensurepip/_bundled/pip* -d ../lib/
@@ -224,6 +298,7 @@ case $PLATFORM in
         cp amd64/python*.lib ../../libs/
         cp amd64/*.dll amd64/*.pyd ../../lib/
         cd ..
+        copy_tcltk amd64
         cp -r Lib/* ../lib/
         cp -r Include/* PC/pyconfig.h ../include/
         unzip -o ../lib/ensurepip/_bundled/pip* -d ../lib/

@@ -28,6 +28,8 @@ Java API documentation is available here:
 &lowast; Call `Py_Initialize(cachePackages())` instead of just `Py_Initialize()`.  
 &lowast; To satisfy OpenSSL, we might need to set the `SSL_CERT_FILE` environment variable to the full path of `cacert.pem` extracted by default under `~/.javacpp/cache/`.
 
+&lowast; On Windows, the Tcl/Tk script libraries are included so that `tkinter` works without a separate Tcl/Tk installation.
+
 
 Sample Usage
 ------------

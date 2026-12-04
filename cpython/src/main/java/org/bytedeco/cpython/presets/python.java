@@ -202,7 +202,7 @@ import org.bytedeco.javacpp.tools.InfoMapper;
             },
             link = "python3.15@.1.0!",
             preload = {"ffi@.8", "ffi@.7", "ffi@.6", "ffi@.5", "libcrypto-1_1", "libssl-1_1"/*, "sqlite3", "tcl86t", "tk86t"*/},
-            resource = {"include", "lib", "libs", "bin", "share"}
+            resource = {"include", "lib", "libs", "bin", "share", "tcl"}
         ),
         @Platform(value = "linux",        preloadpath = {"/usr/lib/", "/usr/lib32/", "/usr/lib64/"}),
         @Platform(value = "linux-armhf",  preloadpath = {"/usr/arm-linux-gnueabihf/lib/", "/usr/lib/arm-linux-gnueabihf/"}),
