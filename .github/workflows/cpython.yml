@@ -16,6 +16,9 @@ env:
   CI_DEPLOY_USERNAME: ${{ secrets.CI_DEPLOY_USERNAME }}
   CI_DEPLOY_PASSWORD: ${{ secrets.CI_DEPLOY_PASSWORD }}
   STAGING_REPOSITORY: ${{ secrets.STAGING_REPOSITORY }}
+  # Keep locally built artifacts outside ~/.m2 so the deploy actions' clean up
+  # step, which removes *SNAPSHOT*, does not delete them before we upload them.
+  CI_DEPLOY_OPTIONS: -Dmaven.repo.local=${{ github.workspace }}/m2repo
 jobs:
 #  linux-armhf:
 #    runs-on: ubuntu-22.04
@@ -25,6 +28,13 @@ jobs:
     runs-on: ubuntu-22.04-arm
     steps:
       - uses: bytedeco/javacpp-presets/.github/actions/deploy-ubuntu@actions
+      - name: Upload built artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-${{ github.job }}
+          path: m2repo/org/bytedeco/cpython
+          if-no-files-found: warn
 #  linux-ppc64le:
 #    runs-on: ubuntu-22.04
 #    steps:
@@ -37,18 +47,46 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: bytedeco/javacpp-presets/.github/actions/deploy-ubuntu@actions
+      - name: Upload built artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-${{ github.job }}
+          path: m2repo/org/bytedeco/cpython
+          if-no-files-found: warn
   macosx-arm64:
     runs-on: macos-15
     steps:
       - uses: bytedeco/javacpp-presets/.github/actions/deploy-macosx@actions
+      - name: Upload built artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-${{ github.job }}
+          path: m2repo/org/bytedeco/cpython
+          if-no-files-found: warn
   macosx-x86_64:
     runs-on: macos-15-intel
     steps:
       - uses: bytedeco/javacpp-presets/.github/actions/deploy-macosx@actions
+      - name: Upload built artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-${{ github.job }}
+          path: m2repo/org/bytedeco/cpython
+          if-no-files-found: warn
   windows-arm64:
     runs-on: windows-11-arm
     steps:
       - uses: bytedeco/javacpp-presets/.github/actions/deploy-windows@actions
+      - name: Upload built artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-${{ github.job }}
+          path: m2repo/org/bytedeco/cpython
+          if-no-files-found: warn
 #  windows-x86:
 #    runs-on: windows-2022
 #    steps:
@@ -57,8 +95,50 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: bytedeco/javacpp-presets/.github/actions/deploy-windows@actions
-  platform:
+      - name: Upload built artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cpython-${{ github.job }}
+          path: m2repo/org/bytedeco/cpython
+          if-no-files-found: warn
+  verify:
     needs: [linux-arm64, linux-x86_64, macosx-arm64, macosx-x86_64, windows-arm64, windows-x86_64]
+    if: always()
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download built artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cpython-*
+          path: artifacts
+          merge-multiple: true
+      - name: Verify jars
+        shell: bash
+        run: |
+          set -u
+          status=0
+          for platform in linux-arm64 linux-x86_64 macosx-arm64 macosx-x86_64 windows-arm64 windows-x86_64; do
+            jar=$(find artifacts -type f -name "cpython-*-${platform}.jar" ! -name '*-sources.jar' ! -name '*-javadoc.jar' | sort | head -n 1)
+            if [[ -z $jar ]]; then
+              echo "::error::No jar found for $platform"
+              status=1
+              continue
+            fi
+            echo "=== $platform: $jar"
+            if [[ $platform == windows-* ]]; then
+              entries=$(unzip -Z1 "$jar" | grep -E '(^|/)tcl/(tcl|tk)[0-9.]+/(init|tk)\.tcl$' || true)
+              echo "$entries"
+              count=$(printf '%s\n' "$entries" | grep -c . || true)
+              if [[ $count -lt 2 ]]; then
+                echo "::error::Tcl/Tk script libraries missing from $jar"
+                status=1
+              fi
+            fi
+          done
+          exit $status
+  platform:
+    needs: [verify]
 #    needs: [linux-armhf, linux-arm64, linux-ppc64le, linux-x86, linux-x86_64, macosx-x86_64, windows-x86, windows-x86_64]
     runs-on: ubuntu-22.04
     steps:
